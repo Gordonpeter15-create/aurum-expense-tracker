@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#08080a" />
+  <title>Aurum — Private Client Ledger</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="grain" aria-hidden="true"></div>
+
+  <!-- Reusable line icons -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-overview" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 8v8M8 12h8"/></symbol>
+      <symbol id="i-pie" viewBox="0 0 24 24"><path d="M12 3.5a8.5 8.5 0 1 0 8.5 8.5H12z"/><path d="M15 3.9A8.5 8.5 0 0 1 20.1 9H15z"/></symbol>
+      <symbol id="i-book" viewBox="0 0 24 24"><path d="M5 4.5h11a3 3 0 0 1 3 3v12H8a3 3 0 0 1-3-3z"/><path d="M5 16.5a3 3 0 0 1 3-3h11M9 8.5h6"/></symbol>
+      <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 19.5h14"/></symbol>
+      <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></symbol>
+      <symbol id="i-logout" viewBox="0 0 24 24"><path d="M14 4.5h3.5a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H14M10 16l-4-4 4-4M6 12h9"/></symbol>
+      <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8.5a2 2 0 0 1 2-2h2l1.5-2h5l1.5 2h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.5"/></symbol>
+      <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15.5V4m0 0-4 4m4-4 4 4M5 19.5h14"/></symbol>
+      <symbol id="i-receipt" viewBox="0 0 24 24"><path d="M6 3.5h12v17l-2-1.3-2 1.3-2-1.3-2 1.3-2-1.3-2 1.3z"/><path d="M9 8h6M9 11.5h6M9 15h3.5"/></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></symbol>
+      <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3.5 5 6v5.5c0 4.2 2.9 7.6 7 9 4.1-1.4 7-4.8 7-9V6z"/><path d="m9 12 2 2 4-4"/></symbol>
+      <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3.5v4M12 16.5v4M3.5 12h4M16.5 12h4M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18"/></symbol>
+      <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 19.5c1.2-3.4 3.8-5 7-5s5.8 1.6 7 5"/></symbol>
+      <symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 12.5h8L17 7"/></symbol>
+      <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m8 10 4 4 4-4"/></symbol>
+    </defs>
+  </svg>
+
+  <!-- ===================== SIGN-IN ===================== -->
+  <section class="auth" id="auth" hidden>
+    <div class="auth-hero">
+      <div class="wordmark"><span class="crest">A</span><span class="wm-text">AURUM</span></div>
+
+      <div class="hero-copy">
+        <p class="eyebrow">Private Client Ledger</p>
+        <h1>Your wealth,<br /><em>impeccably</em> kept.</h1>
+        <p class="lede">A discreet ledger for every dinner, journey and acquisition. Receipts are read for you, insights arrive on their own, and nothing ever leaves your device.</p>
+      </div>
+
+      <div class="black-card demo" aria-hidden="true">
+        <div class="bc-top"><span class="bc-brand">AURUM</span><span class="bc-tier">Private Client</span></div>
+        <div class="bc-chip"></div>
+        <div class="bc-bottom">
+          <div><span class="bc-small">Member</span><span class="bc-name">Your Name Here</span></div>
+          <div class="bc-no">•••• 0001</div>
+        </div>
+      </div>
+
+      <ul class="hero-points">
+        <li><svg class="ic"><use href="#i-receipt"/></svg><span><strong>Receipt intelligence</strong>Photograph a bill; we file it.</span></li>
+        <li><svg class="ic"><use href="#i-shield"/></svg><span><strong>Private by design</strong>Kept on your device alone.</span></li>
+        <li><svg class="ic"><use href="#i-spark"/></svg><span><strong>Tailored to you</strong>Your name, colours and categories.</span></li>
+      </ul>
+    </div>
+
+    <div class="auth-panel">
+      <div class="auth-card">
+        <div class="mobile-wordmark wordmark"><span class="crest">A</span><span class="wm-text">AURUM</span></div>
+
+        <!-- Choose a profile -->
+        <div id="pickView" hidden>
+          <p class="eyebrow center">Welcome back</p>
+          <h2>Who is signing in?</h2>
+          <div class="profiles" id="profileList"></div>
+
+          <form id="loginForm" class="stack" hidden autocomplete="off">
+            <div class="login-who" id="loginWho"></div>
+            <label class="field">
+              <span>Password</span>
+              <input type="password" id="loginPassword" placeholder="Enter your password" required />
+            </label>
+            <label class="check"><input type="checkbox" id="remember" /> Keep me signed in on this device</label>
+            <p class="error" id="loginError" aria-live="polite"></p>
+            <button class="btn gold" type="submit">Sign in</button>
+            <button class="link" type="button" id="loginBack">← Choose another profile</button>
+          </form>
+
+          <button class="btn ghost wide" type="button" id="showCreate"><svg class="ic"><use href="#i-plus"/></svg>Create a new profile</button>
+        </div>
+
+        <!-- Create a profile -->
+        <form id="createForm" class="stack" hidden autocomplete="off">
+          <div>
+            <p class="eyebrow center">Membership</p>
+            <h2 id="createTitle">Create your private profile</h2>
+            <p class="sub center" id="createIntro">Your ledger, your style. Everything stays on this device.</p>
+          </div>
+
+          <div class="row narrow-first">
+            <label class="field">
+              <span>Title</span>
+              <select id="cSalutation"></select>
+            </label>
+            <label class="field">
+              <span>Full name</span>
+              <input type="text" id="cName" placeholder="e.g. Gordon Peter" required maxlength="40" />
+            </label>
+          </div>
+          <label class="field">
+            <span>Username</span>
+            <input type="text" id="cUsername" placeholder="letters, numbers, . or _" required maxlength="20" />
+          </label>
+          <div class="row">
+            <label class="field">
+              <span>Password</span>
+              <input type="password" id="cPassword" placeholder="At least 6 characters" required />
+            </label>
+            <label class="field">
+              <span>Confirm password</span>
+              <input type="password" id="cConfirm" placeholder="Repeat password" required />
+            </label>
+          </div>
+
+          <div class="field">
+            <span>Profile picture <em class="hint">your photo, monogram or an emblem</em></span>
+            <div class="picker" id="cAvatar"></div>
+          </div>
+          <div class="field">
+            <span>Signature colour</span>
+            <div class="swatches" id="cTheme"></div>
+          </div>
+          <label class="field">
+            <span>Preferred currency</span>
+            <select id="cCurrency"></select>
+          </label>
+
+          <p class="error" id="createError" aria-live="polite"></p>
+          <button class="btn gold" type="submit">Create profile</button>
+          <button class="link" type="button" id="createBack">← Back to sign in</button>
+        </form>
+
+        <p class="privacy"><svg class="ic"><use href="#i-shield"/></svg>Profiles and data are kept only in this browser.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== APP ===================== -->
+  <div id="app" class="shell" hidden>
+    <aside class="sidebar">
+      <div class="wordmark"><span class="crest">A</span><span class="wm-text">AURUM</span></div>
+      <p class="side-tag">Private Client Ledger</p>
+
+      <nav class="nav" id="nav">
+        <a href="#overview" class="active"><svg class="ic"><use href="#i-overview"/></svg>Overview</a>
+        <a href="#entry"><svg class="ic"><use href="#i-plus"/></svg>New entry</a>
+        <a href="#insights"><svg class="ic"><use href="#i-pie"/></svg>Insights</a>
+        <a href="#ledger"><svg class="ic"><use href="#i-book"/></svg>Ledger</a>
+      </nav>
+
+      <div class="side-card">
+        <p class="eyebrow">Concierge</p>
+        <p class="side-copy">Photograph any receipt and we will file it for you.</p>
+        <button class="btn ghost small" type="button" id="sideScan"><svg class="ic"><use href="#i-receipt"/></svg>Scan a receipt</button>
+      </div>
+
+      <p class="side-foot"><svg class="ic"><use href="#i-shield"/></svg>Secured on this device</p>
+    </aside>
+
+    <div class="main">
+      <header class="topbar">
+        <div class="hello">
+          <p class="eyebrow" id="todayLine"></p>
+          <h1 class="greeting" id="greeting"></h1>
+          <p class="sub" id="memberLine"></p>
+        </div>
+        <div class="top-actions">
+          <label class="select-wrap" title="Currency">
+            <select id="currency" aria-label="Currency"></select>
+          </label>
+          <button class="btn ghost" id="exportBtn" title="Download your statement as CSV"><svg class="ic"><use href="#i-download"/></svg><span class="btn-label">Statement</span></button>
+          <div class="user-menu">
+            <button class="user-btn" id="userBtn" aria-haspopup="true" aria-expanded="false">
+              <span class="avatar" id="userAvatar"></span>
+              <span class="user-name" id="userName"></span>
+              <svg class="ic caret"><use href="#i-chevron"/></svg>
+            </button>
+            <div class="menu" id="userMenu" hidden>
+              <button type="button" id="openSettings"><svg class="ic"><use href="#i-sliders"/></svg>Profile &amp; settings</button>
+              <button type="button" id="signOut"><svg class="ic"><use href="#i-logout"/></svg>Sign out</button>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <main class="content">
+        <!-- Overview -->
+        <section class="overview" id="overview">
+          <div class="black-card" id="blackCard">
+            <div class="bc-top"><span class="bc-brand">AURUM</span><span class="bc-tier" id="cardTier">Private Client</span></div>
+            <div class="bc-mid">
+              <div class="bc-chip"></div>
+              <div>
+                <span class="bc-small">Net balance</span>
+                <strong class="bc-balance foil" id="balance">0</strong>
+              </div>
+            </div>
+            <div class="bc-bottom">
+              <div><span class="bc-small">Member</span><span class="bc-name" id="cardName"></span></div>
+              <div><span class="bc-small">Since</span><span class="bc-name" id="cardSince"></span></div>
+              <div class="bc-no" id="cardNo"></div>
+            </div>
+          </div>
+
+          <article class="panel flow">
+            <div class="panel-head">
+              <div>
+                <p class="eyebrow">Cash flow</p>
+                <h2>The last six months</h2>
+              </div>
+              <div class="flow-legend"><span><i class="k-in"></i>Income</span><span><i class="k-out"></i>Expenses</span></div>
+            </div>
+            <div class="flow-wrap"><canvas id="flowChart" aria-label="Income and expenses over the last six months"></canvas></div>
+          </article>
+        </section>
+
+        <section class="kpis">
+          <article class="kpi">
+            <span class="label">Income</span>
+            <strong class="value positive" id="income">0</strong>
+            <span class="sub">All time</span>
+          </article>
+          <article class="kpi">
+            <span class="label">Expenses</span>
+            <strong class="value negative" id="expense">0</strong>
+            <span class="sub">All time</span>
+          </article>
+          <article class="kpi">
+            <span class="label">Spent this month</span>
+            <strong class="value" id="monthSpent">0</strong>
+            <div class="budget">
+              <div class="bar"><div class="fill" id="budgetFill"></div></div>
+              <span class="sub" id="budgetText">No budget set</span>
+            </div>
+          </article>
+          <article class="kpi">
+            <span class="label">Daily average</span>
+            <strong class="value" id="dailyAvg">0</strong>
+            <span class="sub" id="dailyAvgSub">This month</span>
+          </article>
+        </section>
+
+        <section class="grid">
+          <!-- New entry -->
+          <article class="panel" id="entry">
+            <div class="panel-head">
+              <div>
+                <p class="eyebrow">Record</p>
+                <h2>New entry</h2>
+              </div>
+            </div>
+
+            <div class="scan" id="scanZone">
+              <div class="scan-idle" id="scanIdle">
+                <span class="scan-icon"><svg class="ic"><use href="#i-receipt"/></svg></span>
+                <div class="scan-copy">
+                  <strong>Scan a receipt</strong>
+                  <span class="sub">The shop, total, date and payment are read for you.</span>
+                </div>
+                <div class="scan-actions">
+                  <label class="btn ghost small"><svg class="ic"><use href="#i-camera"/></svg>Take photo<input type="file" accept="image/*" capture="environment" id="scanCamera" hidden /></label>
+                  <label class="btn ghost small"><svg class="ic"><use href="#i-upload"/></svg>Upload image<input type="file" accept="image/*" id="scanUpload" hidden /></label>
+                </div>
+                <span class="sub drop-hint">or drop / paste a receipt image here</span>
+              </div>
+
+              <div class="scan-busy" id="scanBusy" hidden>
+                <img id="scanBusyThumb" alt="" />
+                <div class="scan-progress">
+                  <strong id="scanStatus">Reading your receipt…</strong>
+                  <div class="bar"><div class="fill" id="scanProgress"></div></div>
+                  <span class="sub">Your receipt never leaves this device.</span>
+                </div>
+              </div>
+
+              <div class="scan-done" id="scanDone" hidden>
+                <button type="button" class="thumb-btn" id="scanThumbBtn" title="View receipt"><img id="scanThumb" alt="Scanned receipt" /></button>
+                <div class="scan-result">
+                  <strong id="scanTitle">Receipt read — please check the details</strong>
+                  <ul class="found" id="scanFound"></ul>
+                  <details class="raw"><summary>Show the text we read</summary><pre id="scanText"></pre></details>
+                </div>
+                <button type="button" class="icon-btn" id="scanClear" title="Remove receipt" aria-label="Remove receipt"><svg class="ic"><use href="#i-close"/></svg></button>
+              </div>
+            </div>
+
+            <form id="txForm" class="stack" autocomplete="off">
+              <div class="toggle" role="radiogroup">
+                <input type="radio" name="type" id="typeExpense" value="expense" checked />
+                <label for="typeExpense">Expense</label>
+                <input type="radio" name="type" id="typeIncome" value="income" />
+                <label for="typeIncome">Income</label>
+              </div>
+
+              <label class="field">
+                <span>Description</span>
+                <input type="text" id="desc" placeholder="e.g. Dinner at the Ritz" required maxlength="60" />
+              </label>
+
+              <div class="row">
+                <label class="field">
+                  <span>Amount</span>
+                  <input type="number" id="amount" placeholder="0.00" min="0.01" step="0.01" required />
+                </label>
+                <label class="field">
+                  <span>Date</span>
+                  <input type="date" id="date" required />
+                </label>
+              </div>
+
+              <div class="row">
+                <label class="field">
+                  <span>Category <em class="hint" id="autoHint"></em></span>
+                  <select id="category"></select>
+                </label>
+                <label class="field">
+                  <span>Payment</span>
+                  <select id="method">
+                    <option>Card</option>
+                    <option>Cash</option>
+                    <option>Mobile Money</option>
+                    <option>Bank Transfer</option>
+                  </select>
+                </label>
+              </div>
+
+              <label class="field">
+                <span>Personal note <em class="hint">optional</em></span>
+                <textarea id="note" rows="3" maxlength="200" placeholder="A memory, a reason, a reminder…"></textarea>
+              </label>
+
+              <p class="error" id="formError" aria-live="polite"></p>
+              <button class="btn gold" type="submit">Add to ledger</button>
+            </form>
+          </article>
+
+          <!-- Insights -->
+          <article class="panel" id="insights">
+            <div class="panel-head">
+              <div>
+                <p class="eyebrow">Insights</p>
+                <h2>Where it went</h2>
+              </div>
+              <span class="pill" id="chartPeriod">This month</span>
+            </div>
+            <div class="chart-wrap">
+              <canvas id="donut" width="240" height="240" aria-label="Spending by category chart"></canvas>
+              <div class="donut-center">
+                <span class="label">Spent</span>
+                <strong id="donutTotal">0</strong>
+              </div>
+            </div>
+            <ul class="legend" id="legend"></ul>
+            <p class="insight" id="insight"></p>
+
+            <div class="budget-form">
+              <p class="eyebrow">Monthly budget</p>
+              <div class="inline-form">
+                <input type="number" id="budgetInput" placeholder="Set a monthly limit" min="0" step="1" />
+                <button class="btn ghost" id="budgetBtn" type="button">Save</button>
+              </div>
+            </div>
+          </article>
+        </section>
+
+        <!-- Ledger -->
+        <section class="panel ledger" id="ledger">
+          <div class="panel-head">
+            <div>
+              <p class="eyebrow">History</p>
+              <h2 id="ledgerTitle">Ledger</h2>
+            </div>
+            <div class="filters">
+              <label class="search"><svg class="ic"><use href="#i-search"/></svg><input type="search" id="search" placeholder="Search entries and notes" /></label>
+              <select id="filterMonth" aria-label="Filter by month"></select>
+              <select id="filterCategory" aria-label="Filter by category"></select>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Description</th>
+                  <th>Category</th>
+                  <th>Payment</th>
+                  <th class="num">Amount</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="txBody"></tbody>
+            </table>
+            <p class="empty" id="emptyState"></p>
+          </div>
+        </section>
+
+        <footer class="footer">
+          <span class="wm-text small">AURUM</span>
+          <span>Private Client Ledger · Your data is stored privately in this browser</span>
+        </footer>
+      </main>
+    </div>
+  </div>
+
+  <!-- ===================== SETTINGS ===================== -->
+  <dialog id="settings">
+    <form id="settingsForm" class="stack" method="dialog" autocomplete="off">
+      <div class="panel-head">
+        <div>
+          <p class="eyebrow">Your membership</p>
+          <h2>Profile &amp; settings</h2>
+        </div>
+        <button class="icon-btn" type="button" id="closeSettings" aria-label="Close"><svg class="ic"><use href="#i-close"/></svg></button>
+      </div>
+
+      <div class="row narrow-first">
+        <label class="field">
+          <span>Title</span>
+          <select id="sSalutation"></select>
+        </label>
+        <label class="field">
+          <span>Full name</span>
+          <input type="text" id="sName" required maxlength="40" />
+        </label>
+      </div>
+
+      <div class="field">
+        <span>Profile picture <em class="hint">your photo, monogram or an emblem</em></span>
+        <div class="picker" id="sAvatar"></div>
+      </div>
+      <div class="field">
+        <span>Signature colour</span>
+        <div class="swatches" id="sTheme"></div>
+      </div>
+
+      <div class="row">
+        <label class="field">
+          <span>Currency</span>
+          <select id="sCurrency"></select>
+        </label>
+        <label class="field">
+          <span>Monthly budget</span>
+          <input type="number" id="sBudget" min="0" step="1" placeholder="No limit" />
+        </label>
+      </div>
+
+      <label class="field">
+        <span>My own categories <em class="hint">comma separated</em></span>
+        <input type="text" id="sCategories" placeholder="e.g. Golf Club, Art, Charity" />
+      </label>
+
+      <label class="field">
+        <span>Personal motto <em class="hint">shown under your greeting</em></span>
+        <input type="text" id="sMotto" maxlength="80" placeholder="e.g. Spend wisely, live richly." />
+      </label>
+
+      <details class="sec">
+        <summary>Change password</summary>
+        <div class="row">
+          <label class="field">
+            <span>Current password</span>
+            <input type="password" id="sCurrentPw" />
+          </label>
+          <label class="field">
+            <span>New password</span>
+            <input type="password" id="sNewPw" placeholder="At least 6 characters" />
+          </label>
+        </div>
+      </details>
+
+      <p class="error" id="settingsError" aria-live="polite"></p>
+      <button class="btn gold" type="submit">Save changes</button>
+
+      <details class="sec danger">
+        <summary>Delete this profile</summary>
+        <p class="sub">This permanently removes the profile and all of its entries from this browser.</p>
+        <div class="inline-form">
+          <input type="password" id="deletePw" placeholder="Enter your password to confirm" />
+          <button class="btn danger-btn" type="button" id="deleteProfile"><svg class="ic"><use href="#i-trash"/></svg>Delete</button>
+        </div>
+      </details>
+    </form>
+  </dialog>
+
+  <!-- ===================== RECEIPT VIEWER ===================== -->
+  <dialog id="receiptView">
+    <div class="panel-head">
+      <div>
+        <p class="eyebrow">Receipt</p>
+        <h2 id="rvTitle">Receipt</h2>
+      </div>
+      <button class="icon-btn" type="button" id="rvClose" aria-label="Close"><svg class="ic"><use href="#i-close"/></svg></button>
+    </div>
+    <img id="rvImg" alt="Receipt image" />
+  </dialog>
+
+  <div class="toast" id="toast" role="status"></div>
+  <script src="script.js"></script>
+</body>
+</html>
