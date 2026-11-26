@@ -26,6 +26,11 @@ const THEMES = {
   amethyst: { name: "Amethyst", main: "#a985d6", soft: "#d8c6f0", deep: "#6c4b98" },
 };
 
+const MODES = {
+  dark: { name: "Midnight", hint: "Dark", bg: "#0b0b0e" },
+  light: { name: "Ivory", hint: "Light", bg: "#f5f1e8" },
+};
+
 const EXTRA_COLORS = ["#7fc8a0", "#e28b7b", "#8fa6c9", "#b79bd1", "#c9a96e", "#f1e2b3", "#6b6458"];
 
 // Smart auto-categorisation: keywords that suggest a category from the description
@@ -118,18 +123,83 @@ function hexToRgb(hex) {
   return `${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}`;
 }
 
-function applyTheme(key) {
+// Darken a hex colour (amount 0–1) so accents stay readable on the light background
+function shade(hex, amount) {
+  const n = parseInt(hex.slice(1), 16);
+  const f = (v) => Math.round(v * (1 - amount)).toString(16).padStart(2, "0");
+  return `#${f((n >> 16) & 255)}${f((n >> 8) & 255)}${f(n & 255)}`;
+}
+
+// Signature colour (key) plus appearance (dark "Midnight" or light "Ivory")
+function applyTheme(key, mode = user?.mode || "dark") {
   const t = THEMES[key] || THEMES.gold;
-  const root = document.documentElement.style;
+  const light = mode === "light";
+  const html = document.documentElement;
+  const root = html.style;
+  html.dataset.mode = light ? "light" : "dark";
   root.setProperty("--gold", t.main);
   root.setProperty("--gold-soft", t.soft);
   root.setProperty("--gold-deep", t.deep);
-  root.setProperty("--accent-rgb", hexToRgb(t.main));
+  root.setProperty("--accent-rgb", hexToRgb(light ? t.deep : t.main));
+  root.setProperty("--accent-text", light ? shade(t.deep, 0.18) : t.main);
+  root.setProperty("--accent-text-soft", light ? shade(t.deep, 0.1) : t.soft);
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", (MODES[mode] || MODES.dark).bg);
+}
+
+function isLight() {
+  return document.documentElement.dataset.mode === "light";
+}
+
+function cssVar(name) {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 }
 
 function chartColors() {
   const t = THEMES[user?.theme] || THEMES.gold;
-  return [t.main, t.soft, t.deep, ...EXTRA_COLORS];
+  return isLight() ? [t.deep, t.main, shade(t.deep, 0.35), ...EXTRA_COLORS] : [t.main, t.soft, t.deep, ...EXTRA_COLORS];
+}
+
+function renderModePicker(container, selected) {
+  container.innerHTML = Object.entries(MODES)
+    .map(
+      ([k, m]) =>
+        `<button type="button" class="swatch${k === selected ? " on" : ""}" data-value="${k}" title="${m.hint} mode">
+          <span style="background:${m.bg}"></span>
+          <em>${m.name} <small>· ${m.hint}</small></em>
+        </button>`
+    )
+    .join("");
+  container.dataset.value = selected;
+}
+
+// ---------- Quick theme switcher (top bar) ----------
+function renderQuickTheme() {
+  const mode = user.mode || "dark";
+  $("quickMode").innerHTML = Object.entries(MODES)
+    .map(([k, m]) => `<button type="button" data-mode="${k}" class="${k === mode ? "on" : ""}" aria-pressed="${k === mode}">${m.name}</button>`)
+    .join("");
+  $("quickColor").innerHTML = Object.entries(THEMES)
+    .map(
+      ([k, t]) =>
+        `<button type="button" data-theme="${k}" class="${k === user.theme ? "on" : ""}" title="${t.name}" aria-label="${t.name}" aria-pressed="${k === user.theme}">
+          <span style="background:linear-gradient(135deg, ${t.soft}, ${t.main} 55%, ${t.deep})"></span>
+        </button>`
+    )
+    .join("");
+  $("quickName").textContent = `${(THEMES[user.theme] || THEMES.gold).name} · ${(MODES[mode] || MODES.dark).name}`;
+}
+
+function setLook(changes) {
+  updateUser(changes);
+  applyTheme(user.theme);
+  renderQuickTheme();
+  refreshProfileUI();
+  render();
+}
+
+function closeThemeMenu() {
+  $("themePop").hidden = true;
+  $("themeBtn").setAttribute("aria-expanded", "false");
 }
 
 // How the app addresses the member, e.g. "Dr. Peter" or "Gordon"
@@ -248,7 +318,7 @@ function wirePicker(container, onPick) {
 function showAuth() {
   $("app").hidden = true;
   $("auth").hidden = false;
-  applyTheme("gold");
+  applyTheme("gold", "dark");
   if (profiles.length) showPicker();
   else showCreate(true);
 }
@@ -275,7 +345,7 @@ function selectProfile(id) {
   const p = profiles.find((x) => x.id === id);
   if (!p) return;
   pendingLoginId = id;
-  applyTheme(p.theme);
+  applyTheme(p.theme, p.mode);
   $("profileList").hidden = true;
   $("showCreate").hidden = true;
   $("loginForm").hidden = false;
@@ -300,7 +370,8 @@ function showCreate(first = false) {
   $("cAvatar").dataset.name = "";
   renderAvatarPicker($("cAvatar"), "monogram");
   renderThemePicker($("cTheme"), "gold");
-  applyTheme("gold");
+  renderModePicker($("cMode"), "dark");
+  applyTheme("gold", "dark");
   $("cName").focus();
 }
 
@@ -325,6 +396,7 @@ async function handleCreate(e) {
     salutation: $("cSalutation").value,
     ...avatarFromPicker($("cAvatar"), "monogram"),
     theme: $("cTheme").dataset.value,
+    mode: $("cMode").dataset.value,
     currency: $("cCurrency").value,
     budget: 0,
     customCategories: [],
@@ -443,6 +515,7 @@ function openSettings() {
   $("sAvatar").dataset.name = user.displayName;
   renderAvatarPicker($("sAvatar"), user.photo ? "photo" : user.avatar, user.photo || null);
   renderThemePicker($("sTheme"), user.theme);
+  renderModePicker($("sMode"), user.mode || "dark");
   fillSelect($("sCurrency"), Object.entries(CURRENCIES), user.currency);
   $("sBudget").value = user.budget || "";
   $("sCategories").value = user.customCategories.join(", ");
@@ -469,6 +542,7 @@ async function saveSettings(e) {
     salutation: $("sSalutation").value,
     ...avatarFromPicker($("sAvatar"), user.avatar),
     theme: $("sTheme").dataset.value,
+    mode: $("sMode").dataset.value,
     currency: $("sCurrency").value,
     budget: Math.max(0, parseFloat($("sBudget").value) || 0),
     customCategories: [...new Set($("sCategories").value.split(",").map((c) => c.trim()).filter(Boolean))].slice(0, 12),
@@ -486,6 +560,7 @@ async function saveSettings(e) {
   updateUser(changes);
   $("settings").close();
   applyTheme(user.theme);
+  renderQuickTheme();
   fillCategories();
   refreshProfileUI();
   render();
@@ -509,6 +584,7 @@ async function deleteProfile() {
 
 // ---------- User menu ----------
 function closeMenu() {
+  closeThemeMenu();
   $("userMenu").hidden = true;
   $("userBtn").setAttribute("aria-expanded", "false");
 }
@@ -933,7 +1009,11 @@ function renderFlow() {
   ctx.clearRect(0, 0, w, h);
 
   const t = THEMES[user.theme] || THEMES.gold;
-  const rgb = hexToRgb(t.main);
+  const light = isLight();
+  const rgb = hexToRgb(light ? t.deep : t.main);
+  const barTop = light ? t.main : t.soft;
+  const labelNow = light ? shade(t.deep, 0.18) : t.soft;
+  const grid = cssVar("--chart-grid"), grid2 = cssVar("--chart-grid-2"), labelColor = cssVar("--chart-label");
   const now = new Date();
   const months = [];
   for (let i = 5; i >= 0; i--) {
@@ -957,13 +1037,13 @@ function renderFlow() {
   ctx.textBaseline = "middle";
   for (let i = 0; i <= 4; i++) {
     const y = top + ch - (ch * i) / 4;
-    ctx.strokeStyle = i === 0 ? "rgba(255,255,255,0.12)" : "rgba(255,255,255,0.05)";
+    ctx.strokeStyle = i === 0 ? grid : grid2;
     ctx.setLineDash(i === 0 ? [] : [2, 4]);
     ctx.beginPath();
     ctx.moveTo(left, y + 0.5);
     ctx.lineTo(w - right, y + 0.5);
     ctx.stroke();
-    ctx.fillStyle = "#6f6a60";
+    ctx.fillStyle = labelColor;
     ctx.textAlign = "right";
     ctx.fillText(compact((max * i) / 4), left - 10, y);
   }
@@ -986,16 +1066,16 @@ function renderFlow() {
     const cx = left + gw * i + gw / 2;
     bar(cx - bw - 3, m.inc, `rgba(${rgb}, 0.22)`, `rgba(${rgb}, 0.6)`);
     const g = ctx.createLinearGradient(0, top, 0, top + ch);
-    g.addColorStop(0, t.soft);
+    g.addColorStop(0, barTop);
     g.addColorStop(1, t.deep);
     bar(cx + 3, m.exp, g);
-    ctx.fillStyle = i === months.length - 1 ? t.soft : "#7d786d";
+    ctx.fillStyle = i === months.length - 1 ? labelNow : labelColor;
     ctx.textAlign = "center";
     ctx.fillText(m.label, cx, h - bottom / 2 + 2);
   });
 
   if (!rawMax) {
-    ctx.fillStyle = "#8c877c";
+    ctx.fillStyle = cssVar("--muted");
     ctx.font = "italic 17px 'Cormorant Garamond', serif";
     ctx.textAlign = "center";
     ctx.fillText("Your cash flow will appear here as you add entries.", left + cw / 2, top + ch / 2);
@@ -1061,7 +1141,7 @@ function renderChart() {
   ctx.lineCap = "round";
 
   if (total === 0) {
-    ctx.strokeStyle = "rgba(255,255,255,0.06)";
+    ctx.strokeStyle = cssVar("--chart-grid-2");
     ctx.beginPath();
     ctx.arc(cx, cy, r, 0, Math.PI * 2);
     ctx.stroke();
@@ -1193,19 +1273,42 @@ function init() {
     if (tile) selectProfile(tile.dataset.id);
   });
   $("loginForm").addEventListener("submit", handleLogin);
-  $("loginBack").addEventListener("click", () => { applyTheme("gold"); showPicker(); });
+  $("loginBack").addEventListener("click", () => { applyTheme("gold", "dark"); showPicker(); });
   $("showCreate").addEventListener("click", () => showCreate(false));
   $("createBack").addEventListener("click", showPicker);
   $("createForm").addEventListener("submit", handleCreate);
   wireAvatarPicker($("cAvatar"));
   $("cName").addEventListener("input", () => syncMonogram($("cAvatar"), $("cName").value));
   $("sName").addEventListener("input", () => syncMonogram($("sAvatar"), $("sName").value));
-  wirePicker($("cTheme"), applyTheme); // preview the colour while choosing
+  // Preview colour and appearance while choosing
+  wirePicker($("cTheme"), (k) => applyTheme(k, $("cMode").dataset.value));
+  wirePicker($("cMode"), (m) => applyTheme($("cTheme").dataset.value, m));
+
+  // Quick theme switcher
+  $("themeBtn").addEventListener("click", (e) => {
+    e.stopPropagation();
+    const open = $("themePop").hidden;
+    $("userMenu").hidden = true;
+    $("userBtn").setAttribute("aria-expanded", "false");
+    if (open) renderQuickTheme();
+    $("themePop").hidden = !open;
+    $("themeBtn").setAttribute("aria-expanded", String(open));
+  });
+  $("themePop").addEventListener("click", (e) => {
+    e.stopPropagation();
+    const m = e.target.closest("[data-mode]")?.dataset.mode;
+    const k = e.target.closest("[data-theme]")?.dataset.theme;
+    if (m && m !== (user.mode || "dark")) setLook({ mode: m });
+    if (k && k !== user.theme) setLook({ theme: k });
+  });
+  document.addEventListener("click", (e) => { if (!e.target.closest(".theme-menu")) closeThemeMenu(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeThemeMenu(); closeMenu(); } });
 
   // User menu
   $("userBtn").addEventListener("click", (e) => {
     e.stopPropagation();
     const open = $("userMenu").hidden;
+    closeThemeMenu();
     $("userMenu").hidden = !open;
     $("userBtn").setAttribute("aria-expanded", String(open));
   });
@@ -1215,7 +1318,8 @@ function init() {
 
   // Settings
   wireAvatarPicker($("sAvatar"));
-  wirePicker($("sTheme"), applyTheme);
+  wirePicker($("sTheme"), (k) => applyTheme(k, $("sMode").dataset.value));
+  wirePicker($("sMode"), (m) => applyTheme($("sTheme").dataset.value, m));
   $("settingsForm").addEventListener("submit", saveSettings);
   $("closeSettings").addEventListener("click", closeSettings);
   $("settings").addEventListener("cancel", () => applyTheme(user.theme));

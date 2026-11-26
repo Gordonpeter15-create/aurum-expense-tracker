@@ -7,7 +7,7 @@ A luxury expense tracker web app for VIP users, built with plain **HTML, CSS and
 ## Features
 
 - **Private profiles with sign-in.** Each person gets their own ledger, protected by a password (stored only as a salted SHA-256 hash).
-- **Personalised.** Title and name greeting, profile photo / monogram / emblem, six signature colour themes, personal motto, custom categories, currency (FCFA, USD, EUR, GBP) and monthly budget.
+- **Personalised.** Title and name greeting, profile photo / monogram / emblem, six signature colours with a Midnight (dark) or Ivory (light) appearance, switchable any time from the Theme button, personal motto, custom categories, currency (FCFA, USD, EUR, GBP) and monthly budget.
 - **Receipt scanning.** Take a photo or upload a receipt and the shop, total, date, payment method and category are filled in automatically (OCR with [Tesseract.js](https://tesseract.projectnaptha.com/), run on the device). The receipt image is kept with the entry.
 - **Dashboard.** Black-card balance, six-month cash-flow chart, spending by category, budget progress and daily average.
 - **Ledger.** Search, filter by month or category, personal notes, and CSV statement export.
