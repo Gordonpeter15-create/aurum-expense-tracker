@@ -59,8 +59,10 @@ const $ = (id) => document.getElementById(id);
 
 // ---------- State ----------
 let profiles = load(PROFILES_KEY, []);
-let user = null; // the signed-in profile
+let user = null; // the signed-in profile, or the demo profile
 let transactions = [];
+let demoReceipts = {}; // receipt images in demo mode, kept in memory only
+let demoPrompted = false; // the save prompt is shown once per demo visit
 let categoryTouched = false;
 let pendingLoginId = null;
 
@@ -72,11 +74,33 @@ function load(key, fallback) {
     return fallback;
   }
 }
+// Demo mode: anyone can try the app; nothing is written to storage
+function newDemoProfile() {
+  return {
+    id: "demo", demo: true, username: "demo", displayName: "Demo Member", salutation: "",
+    avatar: "monogram", photo: null, theme: "gold", mode: "light", currency: "XAF",
+    budget: 0, customCategories: [], motto: "", createdAt: new Date().toISOString(),
+  };
+}
+const isDemo = () => !!user?.demo;
+
+function storeReceipt(txId, data) {
+  if (isDemo()) demoReceipts[txId] = data;
+  else localStorage.setItem(receiptKey(txId), data);
+}
+function getReceipt(txId) {
+  return isDemo() ? demoReceipts[txId] : localStorage.getItem(receiptKey(txId));
+}
+function dropReceipt(txId) {
+  delete demoReceipts[txId];
+  if (!isDemo()) localStorage.removeItem(receiptKey(txId));
+}
+
 function saveProfiles() {
   localStorage.setItem(PROFILES_KEY, JSON.stringify(profiles));
 }
 function saveTx() {
-  if (user) localStorage.setItem(txKey(user.id), JSON.stringify(transactions));
+  if (user && !isDemo()) localStorage.setItem(txKey(user.id), JSON.stringify(transactions));
 }
 
 // Passwords are never stored as typed: only a salted SHA-256 hash is kept.
@@ -131,7 +155,7 @@ function shade(hex, amount) {
 }
 
 // Signature colour (key) plus appearance (dark "Midnight" or light "Ivory")
-function applyTheme(key, mode = user?.mode || "dark") {
+function applyTheme(key, mode = user?.mode || "light") {
   const t = THEMES[key] || THEMES.gold;
   const light = mode === "light";
   const html = document.documentElement;
@@ -174,7 +198,7 @@ function renderModePicker(container, selected) {
 
 // ---------- Quick theme switcher (top bar) ----------
 function renderQuickTheme() {
-  const mode = user.mode || "dark";
+  const mode = user.mode || "light";
   $("quickMode").innerHTML = Object.entries(MODES)
     .map(([k, m]) => `<button type="button" data-mode="${k}" class="${k === mode ? "on" : ""}" aria-pressed="${k === mode}">${m.name}</button>`)
     .join("");
@@ -186,7 +210,8 @@ function renderQuickTheme() {
         </button>`
     )
     .join("");
-  $("quickName").textContent = `${(THEMES[user.theme] || THEMES.gold).name} · ${(MODES[mode] || MODES.dark).name}`;
+  $("quickName").textContent = `${(THEMES[user.theme] || THEMES.gold).name} · ${(MODES[mode] || MODES.light).name}`;
+  $("popProfile").textContent = isDemo() ? "Sign in to save your settings" : "Profile & all settings";
 }
 
 function setLook(changes) {
@@ -204,6 +229,7 @@ function closeThemeMenu() {
 
 // How the app addresses the member, e.g. "Dr. Peter" or "Gordon"
 function addressName(p) {
+  if (p.demo) return "welcome";
   const parts = p.displayName.trim().split(/\s+/);
   return p.salutation ? `${p.salutation} ${parts[parts.length - 1]}` : parts[0];
 }
@@ -315,12 +341,19 @@ function wirePicker(container, onPick) {
 }
 
 // ---------- Auth screens ----------
-function showAuth() {
+// reason: "save" when a demo entry is waiting, "signin" or "create" from a button
+function showAuth(reason = "signin") {
+  closeMenu();
   $("app").hidden = true;
   $("auth").hidden = false;
-  applyTheme("gold", "dark");
-  if (profiles.length) showPicker();
-  else showCreate(true);
+  applyTheme(user?.theme || "gold", user?.mode || "light"); // keep the look chosen in the demo
+  const waiting = isDemo() ? transactions.length : 0;
+  $("saveNote").hidden = !waiting;
+  $("saveNoteTitle").textContent = waiting === 1 ? "Your entry is ready to save" : `Your ${waiting} entries are ready to save`;
+  $("backToDemo").hidden = !isDemo();
+  if (profiles.length && reason !== "create") showPicker();
+  else showCreate(!profiles.length);
+  window.scrollTo(0, 0);
 }
 
 function showPicker() {
@@ -345,7 +378,6 @@ function selectProfile(id) {
   const p = profiles.find((x) => x.id === id);
   if (!p) return;
   pendingLoginId = id;
-  applyTheme(p.theme, p.mode);
   $("profileList").hidden = true;
   $("showCreate").hidden = true;
   $("loginForm").hidden = false;
@@ -359,19 +391,11 @@ function showCreate(first = false) {
   $("pickView").hidden = true;
   $("createForm").hidden = false;
   $("createBack").hidden = first;
-  $("createTitle").textContent = first ? "Welcome to Aurum" : "Create your private profile";
-  $("createIntro").textContent = first
-    ? "Create your private profile to begin. Your ledger, your style."
-    : "Your ledger, your style. Everything stays on this device.";
+  $("createTitle").textContent = first ? "Create your account" : "Create your private profile";
+  $("createIntro").textContent = "Just the essentials. Your photo, colours and preferences live in Settings.";
   $("createForm").reset();
   $("createError").textContent = "";
   fillSelect($("cSalutation"), SALUTATIONS.map((s) => [s, s || "None"]), "");
-  fillSelect($("cCurrency"), Object.entries(CURRENCIES), "XAF");
-  $("cAvatar").dataset.name = "";
-  renderAvatarPicker($("cAvatar"), "monogram");
-  renderThemePicker($("cTheme"), "gold");
-  renderModePicker($("cMode"), "dark");
-  applyTheme("gold", "dark");
   $("cName").focus();
 }
 
@@ -394,11 +418,13 @@ async function handleCreate(e) {
     username,
     displayName,
     salutation: $("cSalutation").value,
-    ...avatarFromPicker($("cAvatar"), "monogram"),
-    theme: $("cTheme").dataset.value,
-    mode: $("cMode").dataset.value,
-    currency: $("cCurrency").value,
-    budget: 0,
+    avatar: "monogram",
+    photo: null,
+    // Start from whatever look and currency were chosen in the demo (light by default)
+    theme: isDemo() ? user.theme : "gold",
+    mode: isDemo() ? user.mode : "light",
+    currency: isDemo() ? user.currency : "XAF",
+    budget: isDemo() ? user.budget : 0,
     customCategories: [],
     motto: "",
     salt,
@@ -417,8 +443,8 @@ async function handleCreate(e) {
 
   profiles.push(profile);
   saveProfiles();
-  enterApp(profile, false);
-  toast(`Welcome to Aurum, ${addressName(profile)}`);
+  const saved = enterApp(profile, false);
+  toast(saved ? `Welcome, ${addressName(profile)}. ${savedMsg(saved)}` : `Welcome to Aurum, ${addressName(profile)}`);
 }
 
 async function handleLogin(e) {
@@ -431,19 +457,46 @@ async function handleLogin(e) {
     $("loginPassword").select();
     return;
   }
-  enterApp(p, $("remember").checked);
-  toast(`Welcome back, ${addressName(p)}`);
+  const saved = enterApp(p, $("remember").checked);
+  toast(saved ? `Welcome back, ${addressName(p)}. ${savedMsg(saved)}` : `Welcome back, ${addressName(p)}`);
 }
 
+const savedMsg = (n) => (n === 1 ? "Your entry has been saved." : `Your ${n} entries have been saved.`);
+
+// Signs a profile in. Entries made in the demo are moved into the account;
+// returns how many were saved.
 function enterApp(p, remember) {
+  const carried = isDemo() ? transactions : [];
+  const carriedReceipts = demoReceipts;
   user = p;
   sessionStorage.setItem(SESSION_KEY, p.id);
   if (remember) localStorage.setItem(REMEMBER_KEY, p.id);
   transactions = load(txKey(p.id), []);
+  demoReceipts = {};
+  carried.forEach((tx) => {
+    if (tx.hasReceipt) {
+      try { storeReceipt(tx.id, carriedReceipts[tx.id]); } catch { tx.hasReceipt = false; }
+    }
+    transactions.push(tx);
+  });
+  if (carried.length) saveTx();
+  showApp();
+  return carried.length;
+}
 
+// Opens the app without an account: Demo mode
+function enterDemo() {
+  user = newDemoProfile();
+  transactions = [];
+  demoReceipts = {};
+  demoPrompted = false;
+  showApp();
+}
+
+function showApp() {
   $("auth").hidden = true;
   $("app").hidden = false;
-  applyTheme(p.theme);
+  applyTheme(user.theme);
   $("txForm").reset();
   $("date").value = today();
   $("note").value = "";
@@ -460,10 +513,8 @@ function enterApp(p, remember) {
 function signOut() {
   sessionStorage.removeItem(SESSION_KEY);
   if (localStorage.getItem(REMEMBER_KEY) === user?.id) localStorage.removeItem(REMEMBER_KEY);
-  user = null;
-  transactions = [];
   closeMenu();
-  showAuth();
+  enterDemo();
 }
 
 // ---------- Personal header & greeting ----------
@@ -475,8 +526,10 @@ function memberNumber(id) {
 }
 
 function refreshProfileUI() {
-  $("userAvatar").innerHTML = avatarInner(user);
-  $("userName").textContent = user.displayName;
+  const demo = isDemo();
+  $("demoBar").hidden = !demo;
+  $("userAvatar").innerHTML = demo ? `<svg class="ic"><use href="#i-user"/></svg>` : avatarInner(user);
+  $("userName").textContent = demo ? "Sign in" : user.displayName;
 
   const now = new Date();
   const h = now.getHours();
@@ -498,24 +551,34 @@ function refreshProfileUI() {
   const first = user.displayName.split(" ")[0];
   $("ledgerTitle").textContent = `${first}'s Ledger`;
 
+  if (demo) {
+    $("greeting").innerHTML = `${part}, <em>welcome</em>.`;
+    $("memberLine").textContent = "You are exploring Aurum in demo mode.";
+    $("cardName").textContent = "Demo Member";
+    $("cardNo").textContent = "•••• 0000";
+    $("cardTier").textContent = "Demo";
+    $("ledgerTitle").textContent = "Demo Ledger";
+  }
+
   fillSelect($("currency"), Object.entries(CURRENCIES), user.currency);
   $("budgetInput").value = user.budget || "";
 }
 
 function updateUser(changes) {
   Object.assign(user, changes);
-  saveProfiles();
+  if (!isDemo()) saveProfiles();
 }
 
 // ---------- Settings ----------
 function openSettings() {
   closeMenu();
+  if (isDemo()) return showAuth("signin");
   fillSelect($("sSalutation"), SALUTATIONS.map((s) => [s, s || "None"]), user.salutation);
   $("sName").value = user.displayName;
   $("sAvatar").dataset.name = user.displayName;
   renderAvatarPicker($("sAvatar"), user.photo ? "photo" : user.avatar, user.photo || null);
   renderThemePicker($("sTheme"), user.theme);
-  renderModePicker($("sMode"), user.mode || "dark");
+  renderModePicker($("sMode"), user.mode || "light");
   fillSelect($("sCurrency"), Object.entries(CURRENCIES), user.currency);
   $("sBudget").value = user.budget || "";
   $("sCategories").value = user.customCategories.join(", ");
@@ -573,7 +636,7 @@ async function deleteProfile() {
     return;
   }
   if (!confirm(`Delete ${user.displayName}'s profile and all ${transactions.length} entries? This cannot be undone.`)) return;
-  transactions.forEach((t) => localStorage.removeItem(receiptKey(t.id)));
+  transactions.forEach((t) => dropReceipt(t.id));
   localStorage.removeItem(txKey(user.id));
   profiles = profiles.filter((p) => p.id !== user.id);
   saveProfiles();
@@ -932,7 +995,7 @@ function addTransaction(e) {
   let receiptMsg = "";
   if (scanned) {
     try {
-      localStorage.setItem(receiptKey(tx.id), scanned.thumb);
+      storeReceipt(tx.id, scanned.thumb);
       tx.hasReceipt = true;
       receiptMsg = " with its receipt";
     } catch {
@@ -950,11 +1013,22 @@ function addTransaction(e) {
   $("autoHint").textContent = "";
   clearScan();
   render();
+
+  // In the demo, saving is the moment to sign in or register so the entry is kept safe
+  if (isDemo()) {
+    if (!demoPrompted) {
+      demoPrompted = true;
+      showAuth(profiles.length ? "signin" : "create");
+    } else {
+      toast("Added to the demo only. Sign in to keep it.");
+    }
+    return;
+  }
   toast(`Entry added to your ledger${receiptMsg}`);
 }
 
 function deleteTransaction(id) {
-  localStorage.removeItem(receiptKey(id));
+  dropReceipt(id);
   transactions = transactions.filter((t) => t.id !== id);
   saveTx();
   render();
@@ -1170,7 +1244,7 @@ function renderChart() {
   let insight = "";
   if (entries.length) {
     const [topCat, topVal] = entries[0];
-    insight = `${addressName(user)}, ${topCat.toLowerCase()} leads your spending this month at ${money(topVal)}, ${Math.round((topVal / total) * 100)}% of the total.`;
+    insight = `${isDemo() ? "In this demo" : addressName(user)}, ${topCat.toLowerCase()} leads your spending this month at ${money(topVal)}, ${Math.round((topVal / total) * 100)}% of the total.`;
     if (user.budget > 0) {
       const now = new Date();
       const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
@@ -1234,7 +1308,9 @@ function renderTable() {
   $("emptyState").style.display = rows.length ? "none" : "block";
   $("emptyState").textContent = transactions.length
     ? "No entries match your filters."
-    : `Your ledger awaits its first entry, ${addressName(user)}.`;
+    : isDemo()
+      ? "Add your first entry to see Aurum at work."
+      : `Your ledger awaits its first entry, ${addressName(user)}.`;
 }
 
 function render() {
@@ -1273,16 +1349,18 @@ function init() {
     if (tile) selectProfile(tile.dataset.id);
   });
   $("loginForm").addEventListener("submit", handleLogin);
-  $("loginBack").addEventListener("click", () => { applyTheme("gold", "dark"); showPicker(); });
+  $("loginBack").addEventListener("click", showPicker);
   $("showCreate").addEventListener("click", () => showCreate(false));
   $("createBack").addEventListener("click", showPicker);
   $("createForm").addEventListener("submit", handleCreate);
-  wireAvatarPicker($("cAvatar"));
-  $("cName").addEventListener("input", () => syncMonogram($("cAvatar"), $("cName").value));
+  $("backToDemo").addEventListener("click", () => {
+    showApp();
+    if (transactions.length) toast("Your demo entries are still here, but not saved yet.");
+  });
+  $("demoSignIn").addEventListener("click", () => showAuth("signin"));
+  $("demoCreate").addEventListener("click", () => showAuth("create"));
+  $("popProfile").addEventListener("click", () => { closeThemeMenu(); openSettings(); });
   $("sName").addEventListener("input", () => syncMonogram($("sAvatar"), $("sName").value));
-  // Preview colour and appearance while choosing
-  wirePicker($("cTheme"), (k) => applyTheme(k, $("cMode").dataset.value));
-  wirePicker($("cMode"), (m) => applyTheme($("cTheme").dataset.value, m));
 
   // Quick theme switcher
   $("themeBtn").addEventListener("click", (e) => {
@@ -1298,7 +1376,7 @@ function init() {
     e.stopPropagation();
     const m = e.target.closest("[data-mode]")?.dataset.mode;
     const k = e.target.closest("[data-theme]")?.dataset.theme;
-    if (m && m !== (user.mode || "dark")) setLook({ mode: m });
+    if (m && m !== (user.mode || "light")) setLook({ mode: m });
     if (k && k !== user.theme) setLook({ theme: k });
   });
   document.addEventListener("click", (e) => { if (!e.target.closest(".theme-menu")) closeThemeMenu(); });
@@ -1307,6 +1385,7 @@ function init() {
   // User menu
   $("userBtn").addEventListener("click", (e) => {
     e.stopPropagation();
+    if (isDemo()) return showAuth("signin");
     const open = $("userMenu").hidden;
     closeThemeMenu();
     $("userMenu").hidden = !open;
@@ -1358,7 +1437,7 @@ function init() {
     const rcBtn = e.target.closest(".rc-btn");
     if (rcBtn) {
       const t = transactions.find((x) => x.id === rcBtn.dataset.rc);
-      const src = localStorage.getItem(receiptKey(rcBtn.dataset.rc));
+      const src = getReceipt(rcBtn.dataset.rc);
       return src ? openReceipt(src, t?.desc) : toast("Receipt image not found");
     }
     const btn = e.target.closest(".del");
@@ -1398,7 +1477,7 @@ function init() {
   const id = sessionStorage.getItem(SESSION_KEY) || localStorage.getItem(REMEMBER_KEY);
   const p = profiles.find((x) => x.id === id);
   if (p) enterApp(p, false);
-  else showAuth();
+  else enterDemo(); // no account needed to look around
 }
 
 init();

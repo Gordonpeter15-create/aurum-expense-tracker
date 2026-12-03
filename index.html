@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-mode="light">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#08080a" />
+  <meta name="theme-color" content="#f5f1e8" />
   <title>Aurum — Private Client Ledger</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -33,6 +33,7 @@
       <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 19.5c1.2-3.4 3.8-5 7-5s5.8 1.6 7 5"/></symbol>
       <symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 12.5h8L17 7"/></symbol>
       <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3.5a8.5 8.5 0 0 0 0 17c1.2 0 1.8-.8 1.8-1.7 0-1.3-1-1.6-1-2.8 0-1 .8-1.7 1.8-1.7h2.2a3.7 3.7 0 0 0 3.7-3.7c0-4-3.8-7.1-8.5-7.1z"/><circle cx="7.8" cy="11.5" r="1.1"/><circle cx="10.5" cy="7.6" r="1.1"/><circle cx="15" cy="7.8" r="1.1"/></symbol>
+      <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3.5v2.2M12 18.3v2.2M3.5 12h2.2M18.3 12h2.2M6 6l1.6 1.6M16.4 16.4 18 18M18 6l-1.6 1.6M7.6 16.4 6 18"/></symbol>
       <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m8 10 4 4 4-4"/></symbol>
     </defs>
   </svg>
@@ -67,6 +68,11 @@
     <div class="auth-panel">
       <div class="auth-card">
         <div class="mobile-wordmark wordmark"><span class="crest">A</span><span class="wm-text">AURUM</span></div>
+
+        <div class="save-note" id="saveNote" hidden>
+          <svg class="ic"><use href="#i-shield"/></svg>
+          <p><strong id="saveNoteTitle">Your entry is ready to save</strong><span>Sign in or create an account so your income and expenses stay private and protected.</span></p>
+        </div>
 
         <!-- Choose a profile -->
         <div id="pickView" hidden>
@@ -122,28 +128,12 @@
             </label>
           </div>
 
-          <div class="field">
-            <span>Profile picture <em class="hint">your photo, monogram or an emblem</em></span>
-            <div class="picker" id="cAvatar"></div>
-          </div>
-          <div class="field">
-            <span>Signature colour</span>
-            <div class="swatches" id="cTheme"></div>
-          </div>
-          <div class="field">
-            <span>Appearance</span>
-            <div class="swatches" id="cMode"></div>
-          </div>
-          <label class="field">
-            <span>Preferred currency</span>
-            <select id="cCurrency"></select>
-          </label>
-
           <p class="error" id="createError" aria-live="polite"></p>
           <button class="btn gold" type="submit">Create profile</button>
           <button class="link" type="button" id="createBack">← Back to sign in</button>
         </form>
 
+        <button class="link back-demo" type="button" id="backToDemo">← Continue in demo mode</button>
         <p class="privacy"><svg class="ic"><use href="#i-shield"/></svg>Profiles and data are kept only in this browser.</p>
       </div>
     </div>
@@ -184,13 +174,14 @@
           </label>
           <button class="btn ghost" id="exportBtn" title="Download your statement as CSV"><svg class="ic"><use href="#i-download"/></svg><span class="btn-label">Statement</span></button>
           <div class="theme-menu">
-            <button class="btn ghost" id="themeBtn" title="Change theme" aria-haspopup="true" aria-expanded="false"><svg class="ic"><use href="#i-palette"/></svg><span class="btn-label">Theme</span></button>
+            <button class="btn ghost icon-only" id="themeBtn" title="Settings" aria-label="Settings" aria-haspopup="true" aria-expanded="false"><svg class="ic"><use href="#i-gear"/></svg></button>
             <div class="menu theme-pop" id="themePop" hidden>
               <p class="label">Appearance</p>
               <div class="mode-switch" id="quickMode"></div>
               <p class="label">Signature colour</p>
               <div class="dots" id="quickColor"></div>
               <p class="theme-name" id="quickName"></p>
+              <button type="button" class="pop-link" id="popProfile"><svg class="ic"><use href="#i-sliders"/></svg>Profile &amp; all settings</button>
             </div>
           </div>
           <div class="user-menu">
@@ -208,6 +199,14 @@
       </header>
 
       <main class="content">
+        <div class="demo-bar" id="demoBar" hidden>
+          <span class="demo-tag">Demo mode</span>
+          <p>Try everything freely. Nothing you enter is saved until you sign in.</p>
+          <div class="demo-actions">
+            <button class="btn ghost" type="button" id="demoSignIn">Sign in</button>
+            <button class="btn gold" type="button" id="demoCreate">Create account</button>
+          </div>
+        </div>
         <!-- Overview -->
         <section class="overview" id="overview">
           <div class="black-card" id="blackCard">
