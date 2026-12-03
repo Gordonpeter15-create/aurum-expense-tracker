@@ -1,11 +1,9 @@
-// Aurum Ledger — luxury expense tracker with personal profiles (vanilla JS, data kept in localStorage)
+// Aurum Ledger — expense tracker with online accounts (vanilla JS + Supabase)
 
 // ---------- Constants ----------
-const PROFILES_KEY = "aurum.profiles";
-const REMEMBER_KEY = "aurum.remember";
-const SESSION_KEY = "aurum.session";
-const LEGACY_TX_KEY = "aurum.transactions";
-const LEGACY_SETTINGS_KEY = "aurum.settings";
+const LOCAL_PROFILES_KEY = "aurum.profiles"; // accounts from the earlier, device-only version
+const PENDING_KEY = "aurum.pending"; // demo entries waiting for an email confirmation
+const IMPORT_DISMISS_KEY = "aurum.importLater";
 const txKey = (id) => `aurum.tx.${id}`;
 
 const BASE_CATEGORIES = {
@@ -58,13 +56,19 @@ const TESSERACT_URL = "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesserac
 const $ = (id) => document.getElementById(id);
 
 // ---------- State ----------
-let profiles = load(PROFILES_KEY, []);
+let localProfiles = load(LOCAL_PROFILES_KEY, []);
 let user = null; // the signed-in profile, or the demo profile
 let transactions = [];
 let demoReceipts = {}; // receipt images in demo mode, kept in memory only
 let demoPrompted = false; // the save prompt is shown once per demo visit
 let categoryTouched = false;
-let pendingLoginId = null;
+
+// Online database (Supabase). Without config.js values the app still runs in demo mode.
+const CFG = window.AURUM_CONFIG || {};
+const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase
+  ? window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey)
+  : null;
+const SITE_URL = location.origin + location.pathname;
 
 // ---------- Storage helpers ----------
 function load(key, fallback) {
@@ -84,23 +88,74 @@ function newDemoProfile() {
 }
 const isDemo = () => !!user?.demo;
 
-function storeReceipt(txId, data) {
-  if (isDemo()) demoReceipts[txId] = data;
-  else localStorage.setItem(receiptKey(txId), data);
+// ---------- Online storage ----------
+const PROFILE_COLUMNS = {
+  displayName: "display_name", salutation: "salutation", avatar: "avatar", photo: "photo", theme: "theme",
+  mode: "mode", currency: "currency", budget: "budget", customCategories: "custom_categories", motto: "motto",
+};
+function fromProfileRow(r, email) {
+  return {
+    id: r.id, email, displayName: r.display_name || email.split("@")[0], salutation: r.salutation || "",
+    avatar: r.avatar || "monogram", photo: r.photo || null, theme: r.theme || "gold", mode: r.mode || "light",
+    currency: r.currency || "XAF", budget: Number(r.budget) || 0, customCategories: r.custom_categories || [],
+    motto: r.motto || "", createdAt: r.created_at,
+  };
 }
-function getReceipt(txId) {
-  return isDemo() ? demoReceipts[txId] : localStorage.getItem(receiptKey(txId));
+function toProfileRow(changes) {
+  const row = {};
+  for (const [k, col] of Object.entries(PROFILE_COLUMNS)) if (k in changes) row[col] = changes[k];
+  return row;
 }
-function dropReceipt(txId) {
-  delete demoReceipts[txId];
-  if (!isDemo()) localStorage.removeItem(receiptKey(txId));
+const fromTxRow = (r) => ({
+  id: r.id, type: r.type, desc: r.description, amount: Number(r.amount), date: r.date, category: r.category,
+  method: r.method, note: r.note, receiptPath: r.receipt_path || null, hasReceipt: !!r.receipt_path,
+});
+const toTxRow = (t) => ({
+  id: t.id, type: t.type, description: t.desc.slice(0, 120), amount: t.amount, date: t.date,
+  category: t.category.slice(0, 40), method: (t.method || "").slice(0, 30), note: (t.note || "").slice(0, 500),
+  receipt_path: t.receiptPath || null,
+});
+
+// Saves one entry online; the receipt image (a JPEG data URL) goes to private storage first
+async function cloudAddTx(tx, receiptDataUrl) {
+  if (receiptDataUrl) {
+    const path = `${user.id}/${tx.id}.jpg`;
+    const blob = await (await fetch(receiptDataUrl)).blob();
+    const { error } = await sb.storage.from("receipts").upload(path, blob, { contentType: "image/jpeg", upsert: true });
+    if (error) throw error;
+    tx.receiptPath = path;
+    tx.hasReceipt = true;
+  }
+  const { error } = await sb.from("transactions").insert(toTxRow(tx));
+  if (error) throw error;
 }
 
-function saveProfiles() {
-  localStorage.setItem(PROFILES_KEY, JSON.stringify(profiles));
+async function receiptSrc(tx) {
+  if (isDemo()) return demoReceipts[tx.id] || null;
+  if (!tx.receiptPath) return null;
+  const { data, error } = await sb.storage.from("receipts").createSignedUrl(tx.receiptPath, 300);
+  return error ? null : data.signedUrl;
 }
-function saveTx() {
-  if (user && !isDemo()) localStorage.setItem(txKey(user.id), JSON.stringify(transactions));
+
+function friendlyError(err) {
+  const m = (err?.message || String(err || "")).toLowerCase();
+  if (m.includes("invalid login")) return "Email or password is incorrect.";
+  if (m.includes("already registered") || m.includes("already been registered")) return "An account with this email already exists. Please sign in instead.";
+  if (m.includes("email not confirmed")) return "Please confirm your email first, using the link we sent you.";
+  if (m.includes("rate limit") || m.includes("too many")) return "Too many attempts. Please wait a minute and try again.";
+  if (m.includes("password") && m.includes("characters")) return "Password must be at least 6 characters.";
+  if (m.includes("fetch") || m.includes("network")) return "No connection. Check your internet and try again.";
+  return err?.message || "Something went wrong. Please try again.";
+}
+
+function setBusy(btn, busy, label) {
+  if (busy) {
+    btn.dataset.label = btn.textContent;
+    btn.textContent = label;
+  } else if (btn.dataset.label) {
+    btn.textContent = btn.dataset.label;
+  }
+  btn.disabled = busy;
 }
 
 // Passwords are never stored as typed: only a salted SHA-256 hash is kept.
@@ -341,7 +396,7 @@ function wirePicker(container, onPick) {
 }
 
 // ---------- Auth screens ----------
-// reason: "save" when a demo entry is waiting, "signin" or "create" from a button
+// reason: "create" opens the sign-up form, anything else the sign-in form
 function showAuth(reason = "signin") {
   closeMenu();
   $("app").hidden = true;
@@ -351,137 +406,174 @@ function showAuth(reason = "signin") {
   $("saveNote").hidden = !waiting;
   $("saveNoteTitle").textContent = waiting === 1 ? "Your entry is ready to save" : `Your ${waiting} entries are ready to save`;
   $("backToDemo").hidden = !isDemo();
-  if (profiles.length && reason !== "create") showPicker();
-  else showCreate(!profiles.length);
+  $("authNotice").hidden = true;
+  if (reason === "create") showCreate();
+  else showSignIn();
   window.scrollTo(0, 0);
 }
 
-function showPicker() {
+function showSignIn() {
   $("createForm").hidden = true;
-  $("pickView").hidden = false;
-  $("loginForm").hidden = true;
-  $("profileList").hidden = false;
-  $("showCreate").hidden = false;
-  pendingLoginId = null;
-  $("profileList").innerHTML = profiles
-    .map(
-      (p) => `<button type="button" class="profile-tile" data-id="${p.id}" style="--tile:${(THEMES[p.theme] || THEMES.gold).main}">
-        <span class="avatar big">${avatarInner(p)}</span>
-        <strong>${escapeHtml(p.displayName)}</strong>
-        <span class="sub">@${escapeHtml(p.username)}</span>
-      </button>`
-    )
-    .join("");
-}
-
-function selectProfile(id) {
-  const p = profiles.find((x) => x.id === id);
-  if (!p) return;
-  pendingLoginId = id;
-  $("profileList").hidden = true;
-  $("showCreate").hidden = true;
-  $("loginForm").hidden = false;
-  $("loginWho").innerHTML = `<span class="avatar big">${avatarInner(p)}</span><span>Welcome back,<br><strong>${escapeHtml(addressName(p))}</strong></span>`;
-  $("loginPassword").value = "";
+  $("signInView").hidden = false;
   $("loginError").textContent = "";
-  $("loginPassword").focus();
+  $("loginPassword").value = "";
+  if (!sb) $("loginError").textContent = "Online accounts are not set up yet. You can keep using the demo.";
+  $("loginEmail").focus();
 }
 
-function showCreate(first = false) {
-  $("pickView").hidden = true;
+function showCreate() {
+  $("signInView").hidden = true;
   $("createForm").hidden = false;
-  $("createBack").hidden = first;
-  $("createTitle").textContent = first ? "Create your account" : "Create your private profile";
-  $("createIntro").textContent = "Just the essentials. Your photo, colours and preferences live in Settings.";
   $("createForm").reset();
-  $("createError").textContent = "";
+  $("createError").textContent = sb ? "" : "Online accounts are not set up yet. You can keep using the demo.";
   fillSelect($("cSalutation"), SALUTATIONS.map((s) => [s, s || "None"]), "");
   $("cName").focus();
 }
 
+function showAuthNotice(html) {
+  $("authNotice").innerHTML = html;
+  $("authNotice").hidden = false;
+}
+
+// Demo entries (and their receipts) that should move into the account being opened
+function demoCarry() {
+  const fromDemo = isDemo() ? transactions.map((tx) => ({ tx: { ...tx }, receipt: demoReceipts[tx.id] || null })) : [];
+  return [...load(PENDING_KEY, []), ...fromDemo];
+}
+function stashPending(carry) {
+  if (!carry.length) return;
+  try {
+    localStorage.setItem(PENDING_KEY, JSON.stringify(carry));
+  } catch {
+    // Receipt images can be too big for browser storage; keep the entries without them
+    try { localStorage.setItem(PENDING_KEY, JSON.stringify(carry.map((c) => ({ tx: { ...c.tx, hasReceipt: false }, receipt: null })))); } catch {}
+  }
+}
+
 async function handleCreate(e) {
   e.preventDefault();
+  if (!sb) return;
   const err = (m) => ($("createError").textContent = m);
   const displayName = $("cName").value.trim().replace(/\s+/g, " ");
-  const username = $("cUsername").value.trim().toLowerCase();
+  const email = $("cEmail").value.trim().toLowerCase();
   const pw = $("cPassword").value;
 
   if (displayName.length < 2) return err("Please enter your full name.");
-  if (!/^[a-z0-9._]{3,20}$/.test(username)) return err("Username must be 3–20 letters, numbers, dots or underscores.");
-  if (profiles.some((p) => p.username === username)) return err("That username is already taken on this device.");
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return err("Please enter a valid email address.");
   if (pw.length < 6) return err("Password must be at least 6 characters.");
   if (pw !== $("cConfirm").value) return err("Passwords do not match.");
+  err("");
 
-  const salt = newId();
-  const profile = {
-    id: newId(),
-    username,
-    displayName,
-    salutation: $("cSalutation").value,
-    avatar: "monogram",
-    photo: null,
-    // Start from whatever look and currency were chosen in the demo (light by default)
-    theme: isDemo() ? user.theme : "gold",
-    mode: isDemo() ? user.mode : "light",
-    currency: isDemo() ? user.currency : "XAF",
-    budget: isDemo() ? user.budget : 0,
-    customCategories: [],
-    motto: "",
-    salt,
-    passHash: await hashPassword(pw, salt),
-    createdAt: new Date().toISOString(),
-  };
-
-  // The very first profile inherits entries made before profiles existed
-  if (!profiles.length && localStorage.getItem(LEGACY_TX_KEY)) {
-    localStorage.setItem(txKey(profile.id), localStorage.getItem(LEGACY_TX_KEY));
-    const legacy = load(LEGACY_SETTINGS_KEY, {});
-    if (legacy.budget) profile.budget = legacy.budget;
-    localStorage.removeItem(LEGACY_TX_KEY);
-    localStorage.removeItem(LEGACY_SETTINGS_KEY);
+  const carry = demoCarry();
+  const look = isDemo() ? user : null;
+  const btn = $("createBtn");
+  setBusy(btn, true, "Creating your account…");
+  try {
+    const { data, error } = await sb.auth.signUp({
+      email,
+      password: pw,
+      options: {
+        emailRedirectTo: SITE_URL,
+        // Name and the look chosen in the demo; the database turns these into the profile
+        data: {
+          display_name: displayName,
+          salutation: $("cSalutation").value,
+          theme: look?.theme || "gold",
+          mode: look?.mode || "light",
+          currency: look?.currency || "XAF",
+          budget: String(look?.budget || 0),
+        },
+      },
+    });
+    if (error) throw error;
+    if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+      throw new Error("already registered");
+    }
+    if (!data.session) {
+      // Email confirmation is switched on: keep the demo entries until they sign in
+      stashPending(carry);
+      showSignIn();
+      $("loginEmail").value = email;
+      showAuthNotice(`<strong>Check your inbox.</strong> We sent a confirmation link to ${escapeHtml(email)}. Open it, then sign in here.`);
+      return;
+    }
+    const saved = await openAccount(data.user, carry);
+    toast(saved ? `Welcome, ${addressName(user)}. ${savedMsg(saved)}` : `Welcome to Aurum, ${addressName(user)}`);
+  } catch (ex) {
+    err(friendlyError(ex));
+  } finally {
+    setBusy(btn, false);
   }
-
-  profiles.push(profile);
-  saveProfiles();
-  const saved = enterApp(profile, false);
-  toast(saved ? `Welcome, ${addressName(profile)}. ${savedMsg(saved)}` : `Welcome to Aurum, ${addressName(profile)}`);
 }
 
 async function handleLogin(e) {
   e.preventDefault();
-  const p = profiles.find((x) => x.id === pendingLoginId);
-  if (!p) return showPicker();
-  const ok = (await hashPassword($("loginPassword").value, p.salt)) === p.passHash;
-  if (!ok) {
-    $("loginError").textContent = "Incorrect password. Please try again.";
+  if (!sb) return;
+  const email = $("loginEmail").value.trim().toLowerCase();
+  const pw = $("loginPassword").value;
+  const carry = demoCarry();
+  const btn = $("loginBtn");
+  $("loginError").textContent = "";
+  setBusy(btn, true, "Signing in…");
+  try {
+    const { data, error } = await sb.auth.signInWithPassword({ email, password: pw });
+    if (error) throw error;
+    const saved = await openAccount(data.user, carry);
+    toast(saved ? `Welcome back, ${addressName(user)}. ${savedMsg(saved)}` : `Welcome back, ${addressName(user)}`);
+  } catch (ex) {
+    $("loginError").textContent = friendlyError(ex);
     $("loginPassword").select();
+  } finally {
+    setBusy(btn, false);
+  }
+}
+
+async function handleForgot() {
+  if (!sb) return;
+  const email = $("loginEmail").value.trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    $("loginError").textContent = "Type your email address above first, then tap “Forgot your password?”.";
+    $("loginEmail").focus();
     return;
   }
-  const saved = enterApp(p, $("remember").checked);
-  toast(saved ? `Welcome back, ${addressName(p)}. ${savedMsg(saved)}` : `Welcome back, ${addressName(p)}`);
+  const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: SITE_URL });
+  if (error) return ($("loginError").textContent = friendlyError(error));
+  $("loginError").textContent = "";
+  showAuthNotice(`<strong>Check your inbox.</strong> If an account exists for ${escapeHtml(email)}, we sent a link to choose a new password.`);
 }
 
 const savedMsg = (n) => (n === 1 ? "Your entry has been saved." : `Your ${n} entries have been saved.`);
 
-// Signs a profile in. Entries made in the demo are moved into the account;
-// returns how many were saved.
-function enterApp(p, remember) {
-  const carried = isDemo() ? transactions : [];
-  const carriedReceipts = demoReceipts;
-  user = p;
-  sessionStorage.setItem(SESSION_KEY, p.id);
-  if (remember) localStorage.setItem(REMEMBER_KEY, p.id);
-  transactions = load(txKey(p.id), []);
+// Loads the profile and entries of a signed-in account, then opens the app.
+// Entries carried over from the demo are saved into the account; returns how many.
+async function openAccount(authUser, carry = []) {
+  const [p, t] = await Promise.all([
+    sb.from("profiles").select("*").eq("id", authUser.id).maybeSingle(),
+    sb.from("transactions").select("*").order("date", { ascending: true }).order("created_at", { ascending: true }),
+  ]);
+  if (p.error) throw p.error;
+  if (t.error) throw t.error;
+  if (!p.data) throw new Error("Your profile could not be found. Please contact support.");
+
+  user = fromProfileRow(p.data, authUser.email);
+  transactions = t.data.map(fromTxRow);
   demoReceipts = {};
-  carried.forEach((tx) => {
-    if (tx.hasReceipt) {
-      try { storeReceipt(tx.id, carriedReceipts[tx.id]); } catch { tx.hasReceipt = false; }
+  localStorage.removeItem(PENDING_KEY);
+
+  let saved = 0;
+  for (const { tx, receipt } of carry) {
+    const copy = { ...tx, receiptPath: null, hasReceipt: false };
+    try {
+      await cloudAddTx(copy, receipt);
+      transactions.push(copy);
+      saved++;
+    } catch {
+      // keep going; whatever failed is reported below
     }
-    transactions.push(tx);
-  });
-  if (carried.length) saveTx();
+  }
+  if (saved < carry.length) toast(`${carry.length - saved} demo entries could not be saved. Please add them again.`);
   showApp();
-  return carried.length;
+  return saved;
 }
 
 // Opens the app without an account: Demo mode
@@ -507,14 +599,81 @@ function showApp() {
   fillCategories();
   refreshProfileUI();
   render();
+  refreshImportBar();
   window.scrollTo(0, 0);
 }
 
-function signOut() {
-  sessionStorage.removeItem(SESSION_KEY);
-  if (localStorage.getItem(REMEMBER_KEY) === user?.id) localStorage.removeItem(REMEMBER_KEY);
+async function signOut() {
   closeMenu();
+  if (sb && !isDemo()) await sb.auth.signOut();
   enterDemo();
+}
+
+// ---------- Entries saved by the earlier, device-only version ----------
+function importableProfiles() {
+  return localProfiles.filter((p) => load(txKey(p.id), []).length);
+}
+function refreshImportBar() {
+  const show = !isDemo() && importableProfiles().length > 0 && !sessionStorage.getItem(IMPORT_DISMISS_KEY);
+  $("importBar").hidden = !show;
+}
+function openImport() {
+  const list = importableProfiles();
+  fillSelect($("impProfile"), list.map((p) => [p.id, `${p.displayName} (@${p.username}), ${load(txKey(p.id), []).length} entries`]), list[0]?.id);
+  $("impPw").value = "";
+  $("importError").textContent = "";
+  $("importDialog").showModal();
+}
+async function runImport(e) {
+  e.preventDefault();
+  const p = localProfiles.find((x) => x.id === $("impProfile").value);
+  if (!p) return;
+  if ((await hashPassword($("impPw").value, p.salt)) !== p.passHash) {
+    $("importError").textContent = "That password does not match this profile.";
+    return;
+  }
+  const btn = $("importBtn");
+  setBusy(btn, true, "Importing…");
+  const old = load(txKey(p.id), []);
+  let done = 0;
+  for (const t of old) {
+    const copy = { ...t, id: newId(), receiptPath: null, hasReceipt: false };
+    try {
+      await cloudAddTx(copy, t.hasReceipt ? localStorage.getItem(receiptKey(t.id)) : null);
+      transactions.push(copy);
+      done++;
+    } catch {}
+  }
+  setBusy(btn, false);
+  if (done === old.length) {
+    old.forEach((t) => localStorage.removeItem(receiptKey(t.id)));
+    localStorage.removeItem(txKey(p.id));
+    localProfiles = localProfiles.filter((x) => x.id !== p.id);
+    localStorage.setItem(LOCAL_PROFILES_KEY, JSON.stringify(localProfiles));
+    $("importDialog").close();
+    toast(`${done} entries imported into your account`);
+  } else {
+    $("importError").textContent = `${done} of ${old.length} entries were imported. Check your connection and try again.`;
+  }
+  render();
+  refreshImportBar();
+}
+
+// After the link in a password-reset email
+function openReset() {
+  $("resetPw").value = $("resetConfirm").value = "";
+  $("resetError").textContent = "";
+  $("resetDialog").showModal();
+}
+async function saveReset(e) {
+  e.preventDefault();
+  const pw = $("resetPw").value;
+  if (pw.length < 6) return ($("resetError").textContent = "Password must be at least 6 characters.");
+  if (pw !== $("resetConfirm").value) return ($("resetError").textContent = "Passwords do not match.");
+  const { error } = await sb.auth.updateUser({ password: pw });
+  if (error) return ($("resetError").textContent = friendlyError(error));
+  $("resetDialog").close();
+  toast("Your new password is saved");
 }
 
 // ---------- Personal header & greeting ----------
@@ -564,9 +723,14 @@ function refreshProfileUI() {
   $("budgetInput").value = user.budget || "";
 }
 
+// Applies profile changes at once and saves them online in the background
 function updateUser(changes) {
   Object.assign(user, changes);
-  if (!isDemo()) saveProfiles();
+  if (isDemo() || !sb) return Promise.resolve(true);
+  return sb.from("profiles").update(toProfileRow(changes)).eq("id", user.id).then(({ error }) => {
+    if (error) toast("Could not save your settings online. Check your connection.");
+    return !error;
+  });
 }
 
 // ---------- Settings ----------
@@ -614,13 +778,14 @@ async function saveSettings(e) {
 
   const newPw = $("sNewPw").value;
   if (newPw) {
-    if ((await hashPassword($("sCurrentPw").value, user.salt)) !== user.passHash) return err("Current password is incorrect.");
     if (newPw.length < 6) return err("New password must be at least 6 characters.");
-    changes.salt = newId();
-    changes.passHash = await hashPassword(newPw, changes.salt);
+    const check = await sb.auth.signInWithPassword({ email: user.email, password: $("sCurrentPw").value });
+    if (check.error) return err("Current password is incorrect.");
+    const { error } = await sb.auth.updateUser({ password: newPw });
+    if (error) return err(friendlyError(error));
   }
 
-  updateUser(changes);
+  if (!(await updateUser(changes))) return err("Could not save online. Check your connection and try again.");
   $("settings").close();
   applyTheme(user.theme);
   renderQuickTheme();
@@ -631,18 +796,24 @@ async function saveSettings(e) {
 }
 
 async function deleteProfile() {
-  if ((await hashPassword($("deletePw").value, user.salt)) !== user.passHash) {
-    $("settingsError").textContent = "Enter your correct password to delete this profile.";
+  const pw = $("deletePw").value;
+  const check = await sb.auth.signInWithPassword({ email: user.email, password: pw });
+  if (check.error) {
+    $("settingsError").textContent = "Enter your correct password to delete your account.";
     return;
   }
-  if (!confirm(`Delete ${user.displayName}'s profile and all ${transactions.length} entries? This cannot be undone.`)) return;
-  transactions.forEach((t) => dropReceipt(t.id));
-  localStorage.removeItem(txKey(user.id));
-  profiles = profiles.filter((p) => p.id !== user.id);
-  saveProfiles();
+  if (!confirm(`Delete ${user.displayName}'s account and all ${transactions.length} entries? This cannot be undone.`)) return;
+  const paths = transactions.map((t) => t.receiptPath).filter(Boolean);
+  if (paths.length) await sb.storage.from("receipts").remove(paths);
+  const { error } = await sb.rpc("delete_my_account");
+  if (error) {
+    $("settingsError").textContent = friendlyError(error);
+    return;
+  }
   $("settings").close();
-  signOut();
-  toast("Profile deleted");
+  await sb.auth.signOut({ scope: "local" });
+  enterDemo();
+  toast("Your account has been deleted");
 }
 
 // ---------- User menu ----------
@@ -969,7 +1140,7 @@ function suggestCategory() {
   }
 }
 
-function addTransaction(e) {
+async function addTransaction(e) {
   e.preventDefault();
   const desc = $("desc").value.trim();
   const amount = parseFloat($("amount").value);
@@ -992,19 +1163,25 @@ function addTransaction(e) {
     note: $("note").value.trim(),
   };
 
-  let receiptMsg = "";
-  if (scanned) {
-    try {
-      storeReceipt(tx.id, scanned.thumb);
+  if (isDemo()) {
+    if (scanned) {
+      demoReceipts[tx.id] = scanned.thumb;
       tx.hasReceipt = true;
-      receiptMsg = " with its receipt";
-    } catch {
-      receiptMsg = " (browser storage is full, so the receipt image wasn't kept)";
+    }
+  } else {
+    const btn = $("txForm").querySelector('button[type="submit"]');
+    setBusy(btn, true, "Saving…");
+    try {
+      await cloudAddTx(tx, scanned?.thumb);
+    } catch (ex) {
+      err(`Not saved: ${friendlyError(ex)}`);
+      return;
+    } finally {
+      setBusy(btn, false);
     }
   }
-
+  const receiptMsg = tx.hasReceipt ? " with its receipt" : "";
   transactions.push(tx);
-  saveTx();
 
   $("desc").value = "";
   $("amount").value = "";
@@ -1018,7 +1195,7 @@ function addTransaction(e) {
   if (isDemo()) {
     if (!demoPrompted) {
       demoPrompted = true;
-      showAuth(profiles.length ? "signin" : "create");
+      showAuth("create");
     } else {
       toast("Added to the demo only. Sign in to keep it.");
     }
@@ -1027,10 +1204,17 @@ function addTransaction(e) {
   toast(`Entry added to your ledger${receiptMsg}`);
 }
 
-function deleteTransaction(id) {
-  dropReceipt(id);
+async function deleteTransaction(id) {
+  const tx = transactions.find((t) => t.id === id);
+  if (!tx) return;
+  if (isDemo()) {
+    delete demoReceipts[id];
+  } else {
+    const { error } = await sb.from("transactions").delete().eq("id", id);
+    if (error) return toast("Could not remove the entry. Check your connection.");
+    if (tx.receiptPath) sb.storage.from("receipts").remove([tx.receiptPath]);
+  }
   transactions = transactions.filter((t) => t.id !== id);
-  saveTx();
   render();
   toast("Entry removed");
 }
@@ -1344,14 +1528,15 @@ function exportCSV() {
 // ---------- Init ----------
 function init() {
   // Auth screens
-  $("profileList").addEventListener("click", (e) => {
-    const tile = e.target.closest(".profile-tile");
-    if (tile) selectProfile(tile.dataset.id);
-  });
   $("loginForm").addEventListener("submit", handleLogin);
-  $("loginBack").addEventListener("click", showPicker);
-  $("showCreate").addEventListener("click", () => showCreate(false));
-  $("createBack").addEventListener("click", showPicker);
+  $("forgotBtn").addEventListener("click", handleForgot);
+  $("showCreate").addEventListener("click", showCreate);
+  $("createBack").addEventListener("click", showSignIn);
+  $("resetForm").addEventListener("submit", saveReset);
+  $("importOpen").addEventListener("click", openImport);
+  $("importLater").addEventListener("click", () => { sessionStorage.setItem(IMPORT_DISMISS_KEY, "1"); refreshImportBar(); });
+  $("importForm").addEventListener("submit", runImport);
+  $("importCancel").addEventListener("click", () => $("importDialog").close());
   $("createForm").addEventListener("submit", handleCreate);
   $("backToDemo").addEventListener("click", () => {
     showApp();
@@ -1393,7 +1578,7 @@ function init() {
   });
   document.addEventListener("click", (e) => { if (!e.target.closest(".user-menu")) closeMenu(); });
   $("openSettings").addEventListener("click", openSettings);
-  $("signOut").addEventListener("click", () => { signOut(); toast("Signed out"); });
+  $("signOut").addEventListener("click", async () => { await signOut(); toast("Signed out"); });
 
   // Settings
   wireAvatarPicker($("sAvatar"));
@@ -1437,8 +1622,8 @@ function init() {
     const rcBtn = e.target.closest(".rc-btn");
     if (rcBtn) {
       const t = transactions.find((x) => x.id === rcBtn.dataset.rc);
-      const src = getReceipt(rcBtn.dataset.rc);
-      return src ? openReceipt(src, t?.desc) : toast("Receipt image not found");
+      receiptSrc(t).then((src) => (src ? openReceipt(src, t?.desc) : toast("Receipt image not found")));
+      return;
     }
     const btn = e.target.closest(".del");
     if (btn && confirm("Remove this entry from your ledger?")) deleteTransaction(btn.dataset.id);
@@ -1473,11 +1658,24 @@ function init() {
     resizeTimer = setTimeout(() => user && renderFlow(), 120);
   });
 
-  // Resume a session (this tab) or a remembered sign-in
-  const id = sessionStorage.getItem(SESSION_KEY) || localStorage.getItem(REMEMBER_KEY);
-  const p = profiles.find((x) => x.id === id);
-  if (p) enterApp(p, false);
-  else enterDemo(); // no account needed to look around
+  // Resume a signed-in session (kept by Supabase in this browser), otherwise start in demo mode
+  if (!sb) return enterDemo();
+  sb.auth.onAuthStateChange((event) => {
+    if (event === "PASSWORD_RECOVERY") setTimeout(openReset, 300);
+    if (event === "SIGNED_OUT" && user && !isDemo()) enterDemo();
+  });
+  // Only show the demo straight away when no saved sign-in exists, to avoid a flash of the demo
+  const hasSaved = Object.keys(localStorage).some((k) => k.startsWith("sb-") && k.endsWith("-auth-token")) || /access_token|code=/.test(location.hash + location.search);
+  if (!hasSaved) enterDemo();
+  sb.auth.getSession().then(async ({ data }) => {
+    if (!data.session) return hasSaved && enterDemo();
+    try {
+      await openAccount(data.session.user, load(PENDING_KEY, []));
+    } catch (ex) {
+      if (!user) enterDemo();
+      toast(friendlyError(ex));
+    }
+  });
 }
 
 init();

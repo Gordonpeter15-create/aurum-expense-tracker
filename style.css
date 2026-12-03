@@ -114,6 +114,12 @@
 .save-note strong { display: block; font-size: 15px; font-weight: 600; color: var(--text); margin-bottom: 3px; }
 .save-note span { font-size: 13.5px; color: var(--text-2); line-height: 1.5; }
 .back-demo { display: block; margin: 22px auto 0; }
+.auth-notice {
+  margin-bottom: 22px; padding: 14px 18px; border-radius: 14px; font-size: 14px; line-height: 1.55; color: var(--text-2);
+  border: 1px solid rgba(var(--accent-rgb), 0.4); background: rgba(var(--accent-rgb), 0.08);
+}
+.auth-notice strong { color: var(--text); }
+.btn:disabled { opacity: 0.6; cursor: wait; }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
 [hidden] { display: none !important; }

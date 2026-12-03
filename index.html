@@ -46,7 +46,7 @@
       <div class="hero-copy">
         <p class="eyebrow">Private Client Ledger</p>
         <h1>Your wealth,<br /><em>impeccably</em> kept.</h1>
-        <p class="lede">A discreet ledger for every dinner, journey and acquisition. Receipts are read for you, insights arrive on their own, and nothing ever leaves your device.</p>
+        <p class="lede">A discreet ledger for every dinner, journey and acquisition. Receipts are read for you, insights arrive on their own, and your ledger follows you to any phone.</p>
       </div>
 
       <div class="black-card demo" aria-hidden="true">
@@ -60,7 +60,7 @@
 
       <ul class="hero-points">
         <li><svg class="ic"><use href="#i-receipt"/></svg><span><strong>Receipt intelligence</strong>Photograph a bill; we file it.</span></li>
-        <li><svg class="ic"><use href="#i-shield"/></svg><span><strong>Private by design</strong>Kept on your device alone.</span></li>
+        <li><svg class="ic"><use href="#i-shield"/></svg><span><strong>Private by design</strong>Only you can see your entries.</span></li>
         <li><svg class="ic"><use href="#i-spark"/></svg><span><strong>Tailored to you</strong>Your name, colours and categories.</span></li>
       </ul>
     </div>
@@ -74,33 +74,34 @@
           <p><strong id="saveNoteTitle">Your entry is ready to save</strong><span>Sign in or create an account so your income and expenses stay private and protected.</span></p>
         </div>
 
-        <!-- Choose a profile -->
-        <div id="pickView" hidden>
-          <p class="eyebrow center">Welcome back</p>
-          <h2>Who is signing in?</h2>
-          <div class="profiles" id="profileList"></div>
+        <p class="auth-notice" id="authNotice" hidden></p>
 
-          <form id="loginForm" class="stack" hidden autocomplete="off">
-            <div class="login-who" id="loginWho"></div>
+        <!-- Sign in -->
+        <div id="signInView" hidden>
+          <p class="eyebrow center">Welcome back</p>
+          <h2>Sign in</h2>
+          <form id="loginForm" class="stack">
+            <label class="field">
+              <span>Email</span>
+              <input type="email" id="loginEmail" placeholder="you@example.com" autocomplete="email" required />
+            </label>
             <label class="field">
               <span>Password</span>
-              <input type="password" id="loginPassword" placeholder="Enter your password" required />
+              <input type="password" id="loginPassword" placeholder="Your password" autocomplete="current-password" required />
             </label>
-            <label class="check"><input type="checkbox" id="remember" /> Keep me signed in on this device</label>
             <p class="error" id="loginError" aria-live="polite"></p>
-            <button class="btn gold" type="submit">Sign in</button>
-            <button class="link" type="button" id="loginBack">← Choose another profile</button>
+            <button class="btn gold" type="submit" id="loginBtn">Sign in</button>
+            <button class="link" type="button" id="forgotBtn">Forgot your password?</button>
           </form>
-
-          <button class="btn ghost wide" type="button" id="showCreate"><svg class="ic"><use href="#i-plus"/></svg>Create a new profile</button>
+          <button class="btn ghost wide" type="button" id="showCreate"><svg class="ic"><use href="#i-plus"/></svg>Create a new account</button>
         </div>
 
-        <!-- Create a profile -->
-        <form id="createForm" class="stack" hidden autocomplete="off">
+        <!-- Create an account -->
+        <form id="createForm" class="stack" hidden>
           <div>
             <p class="eyebrow center">Membership</p>
             <h2 id="createTitle">Create your private profile</h2>
-            <p class="sub center" id="createIntro">Your ledger, your style. Everything stays on this device.</p>
+            <p class="sub center" id="createIntro">Sign in from any phone with your email and password.</p>
           </div>
 
           <div class="row narrow-first">
@@ -114,27 +115,27 @@
             </label>
           </div>
           <label class="field">
-            <span>Username</span>
-            <input type="text" id="cUsername" placeholder="letters, numbers, . or _" required maxlength="20" />
+            <span>Email</span>
+            <input type="email" id="cEmail" placeholder="you@example.com" autocomplete="email" required maxlength="120" />
           </label>
           <div class="row">
             <label class="field">
               <span>Password</span>
-              <input type="password" id="cPassword" placeholder="At least 6 characters" required />
+              <input type="password" id="cPassword" placeholder="At least 6 characters" autocomplete="new-password" required />
             </label>
             <label class="field">
               <span>Confirm password</span>
-              <input type="password" id="cConfirm" placeholder="Repeat password" required />
+              <input type="password" id="cConfirm" placeholder="Repeat password" autocomplete="new-password" required />
             </label>
           </div>
 
           <p class="error" id="createError" aria-live="polite"></p>
-          <button class="btn gold" type="submit">Create profile</button>
-          <button class="link" type="button" id="createBack">← Back to sign in</button>
+          <button class="btn gold" type="submit" id="createBtn">Create account</button>
+          <button class="link" type="button" id="createBack">← I already have an account</button>
         </form>
 
         <button class="link back-demo" type="button" id="backToDemo">← Continue in demo mode</button>
-        <p class="privacy"><svg class="ic"><use href="#i-shield"/></svg>Profiles and data are kept only in this browser.</p>
+        <p class="privacy"><svg class="ic"><use href="#i-shield"/></svg>Your entries are stored securely online. Only you can see them.</p>
       </div>
     </div>
   </section>
@@ -158,7 +159,7 @@
         <button class="btn ghost small" type="button" id="sideScan"><svg class="ic"><use href="#i-receipt"/></svg>Scan a receipt</button>
       </div>
 
-      <p class="side-foot"><svg class="ic"><use href="#i-shield"/></svg>Secured on this device</p>
+      <p class="side-foot"><svg class="ic"><use href="#i-shield"/></svg>Private and secure</p>
     </aside>
 
     <div class="main">
@@ -199,6 +200,14 @@
       </header>
 
       <main class="content">
+        <div class="demo-bar" id="importBar" hidden>
+          <span class="demo-tag">Earlier entries</span>
+          <p>Entries from the earlier version of Aurum are saved on this device. Bring them into your account?</p>
+          <div class="demo-actions">
+            <button class="btn ghost" type="button" id="importLater">Not now</button>
+            <button class="btn gold" type="button" id="importOpen">Import</button>
+          </div>
+        </div>
         <div class="demo-bar" id="demoBar" hidden>
           <span class="demo-tag">Demo mode</span>
           <p>Try everything freely. Nothing you enter is saved until you sign in.</p>
@@ -419,7 +428,7 @@
 
         <footer class="footer">
           <span class="wm-text small">AURUM</span>
-          <span>Private Client Ledger · Your data is stored privately in this browser</span>
+          <span>Private Client Ledger · Your account is stored securely online</span>
         </footer>
       </main>
     </div>
@@ -500,7 +509,7 @@
 
       <details class="sec danger">
         <summary>Delete this profile</summary>
-        <p class="sub">This permanently removes the profile and all of its entries from this browser.</p>
+        <p class="sub">This permanently removes your account, all of its entries and receipt images.</p>
         <div class="inline-form">
           <input type="password" id="deletePw" placeholder="Enter your password to confirm" />
           <button class="btn danger-btn" type="button" id="deleteProfile"><svg class="ic"><use href="#i-trash"/></svg>Delete</button>
@@ -521,7 +530,43 @@
     <img id="rvImg" alt="Receipt image" />
   </dialog>
 
+  <dialog id="resetDialog">
+    <form id="resetForm" class="stack">
+      <div class="panel-head"><div><p class="eyebrow">Account</p><h2>Choose a new password</h2></div></div>
+      <label class="field">
+        <span>New password</span>
+        <input type="password" id="resetPw" placeholder="At least 6 characters" autocomplete="new-password" required />
+      </label>
+      <label class="field">
+        <span>Confirm new password</span>
+        <input type="password" id="resetConfirm" autocomplete="new-password" required />
+      </label>
+      <p class="error" id="resetError" aria-live="polite"></p>
+      <button class="btn gold" type="submit">Save new password</button>
+    </form>
+  </dialog>
+
+  <dialog id="importDialog">
+    <form id="importForm" class="stack">
+      <div class="panel-head"><div><p class="eyebrow">Earlier entries</p><h2>Import into your account</h2></div></div>
+      <p class="sub">Choose the profile you used before on this device and enter its old password. Its entries and receipts will be copied into your online account, then removed from this device.</p>
+      <label class="field">
+        <span>Profile on this device</span>
+        <select id="impProfile"></select>
+      </label>
+      <label class="field">
+        <span>That profile's password</span>
+        <input type="password" id="impPw" required />
+      </label>
+      <p class="error" id="importError" aria-live="polite"></p>
+      <button class="btn gold" type="submit" id="importBtn">Import entries</button>
+      <button class="link" type="button" id="importCancel">Cancel</button>
+    </form>
+  </dialog>
+
   <div class="toast" id="toast" role="status"></div>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.min.js"></script>
+  <script src="config.js"></script>
   <script src="script.js"></script>
 </body>
 </html>
